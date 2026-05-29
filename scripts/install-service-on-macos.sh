@@ -4,14 +4,14 @@
 
 set -e
 
-REPO_URL="https://github.com/fuzzzybot/hermes-session-manager"
+REPO_URL="https://github.com/fuzzzy-bot/hermes-session-manager"
 INSTALL_DIR="${HOME}/.local/share/hermes-session-manager"
 LOG_DIR="${HOME}/.hermes/logs"
 PLIST_NAME="ai.hermes.session-manager.plist"
 PLIST_PATH="${HOME}/Library/LaunchAgents/${PLIST_NAME}"
 PORT="${HERMES_MONITOR_PORT:-8080}"
 
-echo "=== Hermes Session Manager — macOS Installer ==="
+echo "=== Hermes Session Manager — macOS Service Installer ==="
 echo ""
 
 # Check Python

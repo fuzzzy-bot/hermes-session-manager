@@ -21,7 +21,7 @@ Real-time session monitor for [Hermes Agent](https://github.com/NousResearch/her
 ### macOS (One Command)
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/fuzzzybot/hermes-session-manager/main/scripts/install-macos.sh | bash
+curl -fsSL https://raw.githubusercontent.com/fuzzzy-bot/hermes-session-manager/main/scripts/install-service-on-macos.sh | bash
 ```
 
 Then open http://localhost:8080
@@ -29,7 +29,7 @@ Then open http://localhost:8080
 ### Linux (One Command)
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/fuzzzybot/hermes-session-manager/main/scripts/install-linux.sh | bash
+curl -fsSL https://raw.githubusercontent.com/fuzzzy-bot/hermes-session-manager/main/scripts/install-service-on-linux.sh | bash
 ```
 
 ### Manual Install (Any Platform)
