@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hermes Session Manager</title>
+<style>
+  :root {
+    --bg: #0a0e14;
+    --bg-panel: #111820;
+    --bg-hover: #1a2332;
+    --border: #1e2a3a;
+    --text: #c9d1d9;
+    --text-bright: #e6edf3;
+    --text-dim: #8b949e;
+    --text-faint: #484f58;
+    --accent: #58a6ff;
+    --green: #3fb950;
+    --orange: #d29922;
+    --purple: #a371f7;
+    --red: #f85149;
+    --cyan: #79c0ff;
+    --teal: #56d364;
+    --font: -apple-system, BlinkMacSystemFont, 'SF Mono', Monaco, 'Cascadia Code', monospace;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font);
+    font-size: 13px;
+    line-height: 1.5;
+    height: 100vh;
+    overflow: hidden;
+  }
+  .header {
+    background: var(--bg-panel);
+    border-bottom: 1px solid var(--border);
+    padding: 10px 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-shrink: 0;
+  }
+  .header h1 { font-size: 15px; color: var(--accent); letter-spacing: 0.3px; }
+  .header h1 span { color: var(--text-dim); font-weight: 400; }
+  .status {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+  }
+  .status-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    display: inline-block;
+    margin-right: 4px;
+  }
+  .status-dot.online { background: var(--green); box-shadow: 0 0 6px var(--green); }
+  .status-dot.busy { background: var(--orange); box-shadow: 0 0 6px var(--orange); }
+  .status-dot.idle { background: var(--text-dim); }
+  .status-dot.error { background: var(--red); box-shadow: 0 0 6px var(--red); }
+  .container {
+    display: flex;
+    height: calc(100vh - 45px);
+  }
+  .sidebar {
+    width: 300px;
+    background: var(--bg-panel);
+    border-right: 1px solid var(--border);
+    overflow-y: auto;
+    flex-shrink: 0;
+  }
+  .sidebar-header {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--text-dim);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .session-card {
+    padding: 12px 16px;
+    border-bottom: 1px solid #1a2332;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  .session-card:hover { background: var(--bg-hover); }
+  .session-card.active { background: #1c2a3d; border-left: 3px solid var(--accent); }
+  .session-card.ended { opacity: 0.6; }
+  .session-id { font-size: 10px; color: var(--text-faint); margin-bottom: 4px; }
+  .session-task { font-size: 12px; color: var(--text-bright); margin-bottom: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .session-meta { display: flex; gap: 8px; font-size: 10px; color: var(--text-dim); }
+  .session-status {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 8px;
+    font-size: 9px;
+    text-transform: uppercase;
+    font-weight: 600;
+  }
+  .session-status.active { background: #23863633; color: var(--green); }
+  .session-status.idle { background: #6e768133; color: var(--text-dim); }
+  .session-status.ended { background: #8957e533; color: var(--purple); }
+  .stats-bar {
+    display: flex;
+    gap: 16px;
+    padding: 10px 16px;
+    background: var(--bg);
+    border-bottom: 1px solid var(--border);
+    overflow-x: auto;
+  }
+  .stat { text-align: center; min-width: 50px; }
+  .stat-value { font-size: 16px; font-weight: 600; color: var(--text-bright); }
+  .stat-label { font-size: 9px; color: var(--text-dim); text-transform: uppercase; }
+  .main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .current-task-bar {
+    background: var(--bg-panel);
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+  }
+  .current-task-bar h2 { font-size: 10px; color: var(--text-dim); text-transform: uppercase; margin-bottom: 4px; }
+  .current-task-bar .task-text { font-size: 14px; color: var(--text-bright); }
+  .events-panel {
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px;
+  }
+  .panel-title {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--text-dim);
+    margin-bottom: 8px;
+    position: sticky;
+    top: 0;
+    background: var(--bg);
+    padding: 4px 0;
+  }
+  .log-line {
+    padding: 4px 0;
+    border-bottom: 1px solid #111820;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .log-line:hover { background: #111820; }
+  .log-line .summary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .log-line .full-content {
+    display: none;
+    margin-top: 8px;
+    padding: 10px;
+    background: #0d1117;
+    border: 1px solid #30363d;
+    border-radius: 6px;
+    font-size: 12px;
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 400px;
+    overflow-y: auto;
+    color: var(--text);
+    font-family: var(--font);
+  }
+  .log-line.expanded .full-content { display: block; }
+  .log-line.expanded { background: #111820; }
+  .log-line.prompt .summary { color: var(--accent); }
+  .log-line.response .summary { color: var(--green); }
+  .log-line.tool_call .summary { color: var(--orange); }
+  .log-line.tool_result_full .summary { color: var(--purple); }
+  .log-line.error .summary { color: var(--red); }
+  .log-line.telegram .summary { color: var(--accent); }
+  .log-line.file_op .summary { color: var(--purple); }
+  .log-line.terminal .summary { color: var(--cyan); }
+  .log-line.api_call .summary { color: var(--teal); }
+  .timestamp { color: var(--text-faint); font-size: 11px; min-width: 60px; }
+  .badge {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 8px;
+    font-size: 9px;
+    font-weight: 600;
+    text-transform: uppercase;
+    min-width: 50px;
+    text-align: center;
+  }
+  .badge.prompt { background: #1f6feb33; color: var(--accent); }
+  .badge.response { background: #23863633; color: var(--green); }
+  .badge.tool { background: #d2992233; color: var(--orange); }
+  .badge.tool-result { background: #a371f733; color: var(--purple); }
+  .badge.file { background: #a371f733; color: var(--purple); }
+  .badge.terminal { background: #79c0ff33; color: var(--cyan); }
+  .badge.api { background: #56d36433; color: var(--teal); }
+  .badge.error { background: #f8514933; color: var(--red); }
+  .badge.telegram { background: #1f6feb33; color: var(--accent); }
+  .detail-view {
+    position: fixed;
+    top: 0; right: 0;
+    width: 650px;
+    height: 100vh;
+    background: var(--bg-panel);
+    border-left: 1px solid var(--border);
+    z-index: 100;
+    overflow-y: auto;
+    transform: translateX(100%);
+    transition: transform 0.2s;
+  }
+  .detail-view.open { transform: translateX(0); }
+  .detail-header {
+    padding: 16px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    position: sticky;
+    top: 0;
+    background: var(--bg-panel);
+  }
+  .detail-header h3 { font-size: 14px; color: var(--text-bright); }
+  .close-btn {
+    background: none;
+    border: none;
+    color: var(--text-dim);
+    font-size: 20px;
+    cursor: pointer;
+    padding: 4px 8px;
+  }
+  .close-btn:hover { color: var(--text-bright); }
+  .detail-content { padding: 16px; }
+  .detail-section { margin-bottom: 20px; }
+  .detail-section h4 {
+    font-size: 10px;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    margin-bottom: 10px;
+    letter-spacing: 0.5px;
+  }
+  .overlay {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    background: rgba(0,0,0,0.6);
+    z-index: 99;
+    display: none;
+  }
+  .overlay.show { display: block; }
+  .tabs {
+    display: flex;
+    gap: 4px;
+    margin-bottom: 16px;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 8px;
+    position: sticky;
+    top: 60px;
+    background: var(--bg-panel);
+  }
+  .tab {
+    padding: 6px 14px;
+    border-radius: 4px;
+    font-size: 11px;
+    cursor: pointer;
+    color: var(--text-dim);
+    background: none;
+    border: none;
+    font-family: inherit;
+  }
+  .tab:hover { color: var(--text); }
+  .tab.active { background: #1f6feb33; color: var(--accent); }
+  .tab-content { display: none; }
+  .tab-content.active { display: block; }
+
+  .conversation-turn {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    margin-bottom: 12px;
+    overflow: hidden;
+  }
+  .turn-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 14px;
+    background: #161f2e;
+    border-bottom: 1px solid var(--border);
+  }
+  .turn-status {
+    font-size: 10px;
+    text-transform: uppercase;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-weight: 600;
+  }
+  .turn-status.in_progress { background: #d2992233; color: var(--orange); }
+  .turn-status.completed { background: #23863633; color: var(--green); }
+  .turn-status.error { background: #f8514933; color: var(--red); }
+  .turn-meta { font-size: 10px; color: #6e7681; }
+  .turn-body { padding: 14px; }
+  .turn-section { margin-bottom: 14px; }
+  .turn-section:last-child { margin-bottom: 0; }
+  .turn-label {
+    font-size: 9px;
+    text-transform: uppercase;
+    color: #6e7681;
+    margin-bottom: 6px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+  }
+  .turn-content {
+    font-size: 12px;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    word-break: break-word;
+    padding: 10px;
+    background: #0d1117;
+    border-radius: 6px;
+    border: 1px solid #21262d;
+    max-height: 300px;
+    overflow-y: auto;
+  }
+  .turn-content.user { color: var(--accent); }
+  .turn-content.assistant { color: var(--text-bright); }
+  .turn-stats {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    font-size: 10px;
+    color: #6e7681;
+    margin-top: 8px;
+  }
+  .turn-stat { display: flex; align-items: center; gap: 4px; }
+  .turn-stat-value { color: var(--text); font-weight: 600; }
+
+  .tool-call-card {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    margin-bottom: 10px;
+    overflow: hidden;
+  }
+  .tool-call-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 14px;
+    background: #161f2e;
+    border-bottom: 1px solid var(--border);
+    cursor: pointer;
+  }
+  .tool-call-header:hover { background: #1c2a3d; }
+  .tool-name { font-size: 12px; font-weight: 600; color: var(--orange); }
+  .tool-name.error { color: var(--red); }
+  .tool-meta { font-size: 10px; color: #6e7681; }
+  .tool-body { padding: 14px; display: none; }
+  .tool-body.show { display: block; }
+  .tool-section { margin-bottom: 12px; }
+  .tool-section:last-child { margin-bottom: 0; }
+  .tool-section-label {
+    font-size: 9px;
+    text-transform: uppercase;
+    color: #6e7681;
+    margin-bottom: 6px;
+    font-weight: 600;
+  }
+  .tool-code {
+    font-size: 11px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    word-break: break-word;
+    padding: 10px;
+    background: #0d1117;
+    border-radius: 6px;
+    border: 1px solid #21262d;
+    max-height: 350px;
+    overflow-y: auto;
+    font-family: var(--font);
+  }
+  .json-key { color: #7ee787; }
+  .json-string { color: #a5d6ff; }
+  .json-number { color: #79c0ff; }
+  .json-boolean { color: #ff7b72; }
+  .json-null { color: #ff7b72; }
+</style>
+</head>
+<body>
+<div class="header">
+  <h1>Hermes <span>Session Manager</span></h1>
+  <div class="status">
+    <div class="stats-bar" style="background:none;border:none;padding:0;">
+      <div class="stat"><div class="stat-value" id="msg-count">0</div><div class="stat-label">Msgs</div></div>
+      <div class="stat"><div class="stat-value" id="tool-count">0</div><div class="stat-label">Tools</div></div>
+      <div class="stat"><div class="stat-value" id="file-count">0</div><div class="stat-label">Files</div></div>
+      <div class="stat"><div class="stat-value" id="api-count">0</div><div class="stat-label">APIs</div></div>
+      <div class="stat"><div class="stat-value" id="error-count">0</div><div class="stat-label">Errs</div></div>
+    </div>
+    <span><span class="status-dot idle" id="status-dot"></span><span id="status-text">Idle</span></span>
+  </div>
+</div>
+<div class="container">
+  <div class="sidebar">
+    <div class="sidebar-header">
+      <span>Sessions</span>
+      <span id="session-count">0</span>
+    </div>
+    <div id="sessions-list"></div>
+  </div>
+  <div class="main">
+    <div class="current-task-bar">
+      <h2>Current Task</h2>
+      <div class="task-text" id="current-task">Waiting for activity...</div>
+    </div>
+    <div class="events-panel">
+      <div class="panel-title">Live Events (click to expand full content)</div>
+      <div id="events"></div>
+    </div>
+  </div>
+</div>
+<div class="overlay" id="overlay" onclick="closeDetail()"></div>
+<div class="detail-view" id="detail-view">
+  <div class="detail-header">
+    <h3>Session Details</h3>
+    <button class="close-btn" onclick="closeDetail()">&times;</button>
+  </div>
+  <div class="detail-content" id="detail-content"></div>
+</div>
+<script>
+  const ws = new WebSocket(`ws://${window.location.host}/ws`);
+  const eventsEl = document.getElementById('events');
+  const sessionsEl = document.getElementById('sessions-list');
+  const maxEvents = 100;
+  let selectedSessionId = null;
+
+  function getBadge(level) {
+    const badges = {
+      'prompt': '<span class="badge prompt">PROMPT</span>',
+      'response': '<span class="badge response">RESP</span>',
+      'telegram': '<span class="badge telegram">TG</span>',
+      'tool_call': '<span class="badge tool">TOOL</span>',
+      'tool_result_full': '<span class="badge tool-result">RESULT</span>',
+      'tool_result': '<span class="badge tool-result">DONE</span>',
+      'file_op': '<span class="badge file">FILE</span>',
+      'terminal': '<span class="badge terminal">TERM</span>',
+      'api_call': '<span class="badge api">API</span>',
+      'error': '<span class="badge error">ERR</span>',
+    };
+    return badges[level] || '<span class="badge">INFO</span>';
+  }
+
+  function formatEvent(e, index) {
+    let summaryText = e.message;
+    let fullContent = '';
+
+    if (e.details) {
+      if (e.details.full_prompt) {
+        summaryText = 'User prompt (' + (e.details.full_prompt.length || String(e.details.full_prompt).length) + ' chars)';
+        fullContent = escapeHtml(String(e.details.full_prompt));
+      } else if (e.details.full_response) {
+        summaryText = 'Assistant response (' + (e.details.full_response.length || String(e.details.full_response).length) + ' chars)';
+        fullContent = escapeHtml(String(e.details.full_response));
+      } else if (e.details.full_result) {
+        summaryText = 'Tool result: ' + (e.details.tool || '') + ' (' + String(e.details.full_result).length + ' chars)';
+        fullContent = formatJson(e.details.full_result);
+      } else if (e.details.arguments) {
+        summaryText = 'Tool call: ' + (e.details.tool || '') + ' (' + Object.keys(e.details.arguments).join(', ') + ')';
+        fullContent = formatJson(e.details.arguments);
+      } else if (e.details.tool) {
+        summaryText = e.details.tool + (e.details.duration ? ' (' + e.details.duration + ')' : '');
+      }
+    }
+
+    return `<div class="log-line ${e.level}" onclick="toggleExpand(this)">
+      <div class="summary">
+        <span class="timestamp">${e.timestamp}</span>
+        ${getBadge(e.level)}
+        <span>${escapeHtml(summaryText.substring(0, 120))}</span>
+      </div>
+      <div class="full-content">${fullContent || escapeHtml(e.raw_line || e.message)}</div>
+    </div>`;
+  }
+
+  function toggleExpand(el) {
+    el.classList.toggle('expanded');
+  }
+
+  function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+  }
+
+  function formatJson(obj) {
+    try {
+      const str = JSON.stringify(obj, null, 2);
+      return escapeHtml(str);
+    } catch(e) {
+      return escapeHtml(String(obj));
+    }
+  }
+
+  function updateStats(stats) {
+    document.getElementById('msg-count').textContent = stats.messages || 0;
+    document.getElementById('tool-count').textContent = stats.tool_calls || 0;
+    document.getElementById('file-count').textContent = stats.file_ops || 0;
+    document.getElementById('api-count').textContent = stats.api_calls || 0;
+    document.getElementById('error-count').textContent = stats.errors || 0;
+  }
+
+  function updateStatus(status) {
+    const dot = document.getElementById('status-dot');
+    const text = document.getElementById('status-text');
+    dot.className = 'status-dot ' + (status === 'working' ? 'busy' : status === 'error' ? 'error' : 'idle');
+    text.textContent = status === 'working' ? 'Working' : status === 'error' ? 'Error' : 'Idle';
+  }
+
+  function renderSessions(sessions) {
+    document.getElementById('session-count').textContent = sessions.length;
+    sessionsEl.innerHTML = sessions.map(s => `
+      <div class="session-card ${s.status} ${selectedSessionId === s.id ? 'active' : ''}" onclick="selectSession('${s.id}')">
+        <div class="session-id">${s.id.substring(0, 20)}...</div>
+        <div class="session-task">${escapeHtml(s.task || 'No task')}</div>
+        <div class="session-meta">
+          <span class="session-status ${s.status}">${s.status}</span>
+          <span>${s.platform || 'unknown'}</span>
+          <span>${s.event_count || 0} events</span>
+          <span>${s.stats?.tool_calls || 0} tools</span>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  function selectSession(id) {
+    selectedSessionId = id;
+    fetch(`/api/sessions/${id}`).then(r => r.json()).then(data => {
+      showDetail(data);
+    });
+  }
+
+  function showDetail(session) {
+    const content = document.getElementById('detail-content');
+    content.innerHTML = `
+      <div class="detail-section">
+        <h4>Session</h4>
+        <div style="font-size:12px;color:var(--text-bright);font-family:monospace;">${session.id}</div>
+      </div>
+      <div class="detail-section">
+        <h4>Task</h4>
+        <div style="font-size:12px;color:var(--text-bright);white-space:pre-wrap;">${escapeHtml(session.task || 'No task')}</div>
+      </div>
+      <div class="detail-section">
+        <h4>Status</h4>
+        <span class="turn-status ${session.status}">${session.status}</span>
+      </div>
+      <div class="detail-section">
+        <h4>Stats</h4>
+        <div style="display:flex;gap:12px;flex-wrap:wrap;">
+          <div class="stat"><div class="stat-value">${session.stats?.messages || 0}</div><div class="stat-label">Msgs</div></div>
+          <div class="stat"><div class="stat-value">${session.stats?.tool_calls || 0}</div><div class="stat-label">Tools</div></div>
+          <div class="stat"><div class="stat-value">${session.stats?.file_ops || 0}</div><div class="stat-label">Files</div></div>
+          <div class="stat"><div class="stat-value">${session.stats?.api_calls || 0}</div><div class="stat-label">APIs</div></div>
+          <div class="stat"><div class="stat-value">${session.stats?.errors || 0}</div><div class="stat-label">Errs</div></div>
+        </div>
+      </div>
+
+      <div class="tabs">
+        <button class="tab active" onclick="switchTab('events')">Events</button>
+        <button class="tab" onclick="switchTab('tool_calls')">Tool Calls (${session.tool_call_count || 0})</button>
+        <button class="tab" onclick="switchTab('conversation')">Conversation (${session.conversation_turn_count || 0})</button>
+      </div>
+
+      <div id="tab-events" class="tab-content active">
+        <div class="detail-section">
+          <h4>Recent Events</h4>
+          <div>${(session.events || []).slice(-30).map((e, i) => formatEvent(e, i)).join('')}</div>
+        </div>
+      </div>
+
+      <div id="tab-tool_calls" class="tab-content">
+        <div class="detail-section">
+          <h4>Tool Calls</h4>
+          <div id="tool-calls-list">
+            ${(session.tool_calls || []).map(tc => `
+              <div class="tool-call-card">
+                <div class="tool-call-header" onclick="toggleToolBody(this)">
+                  <span class="tool-name ${tc.is_error ? 'error' : ''}">${tc.tool_name}</span>
+                  <span class="tool-meta">${tc.duration?.toFixed?.(2) || tc.duration || 0}s &middot; ${tc.timestamp}</span>
+                </div>
+                <div class="tool-body">
+                  <div class="tool-section">
+                    <div class="tool-section-label">Arguments</div>
+                    <div class="tool-code">${formatJson(tc.arguments)}</div>
+                  </div>
+                  <div class="tool-section">
+                    <div class="tool-section-label">Result</div>
+                    <div class="tool-code">${formatJson(tc.result)}</div>
+                  </div>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      </div>
+
+      <div id="tab-conversation" class="tab-content">
+        <div class="detail-section">
+          <h4>Conversation History</h4>
+          <div id="conversation-list">
+            ${(session.conversation_turns || []).map(turn => `
+              <div class="conversation-turn">
+                <div class="turn-header">
+                  <span class="turn-status ${turn.status}">${turn.status}</span>
+                  <span class="turn-meta">${turn.model || ''} &middot; ${turn.api_calls || 0} APIs &middot; ${turn.tool_turns || 0} tools</span>
+                </div>
+                <div class="turn-body">
+                  <div class="turn-section">
+                    <div class="turn-label">User Prompt</div>
+                    <div class="turn-content user">${escapeHtml(turn.user_message || '')}</div>
+                  </div>
+                  <div class="turn-section">
+                    <div class="turn-label">Assistant Response</div>
+                    <div class="turn-content assistant">${escapeHtml(turn.assistant_response || '')}</div>
+                  </div>
+                  <div class="turn-stats">
+                    ${turn.response_length ? `<div class="turn-stat">Response: <span class="turn-stat-value">${turn.response_length} chars</span></div>` : ''}
+                    ${turn.finish_reason ? `<div class="turn-stat">Finish: <span class="turn-stat-value">${turn.finish_reason}</span></div>` : ''}
+                    ${turn.token_counts?.total ? `<div class="turn-stat">Tokens: <span class="turn-stat-value">${turn.token_counts.total.toLocaleString()}</span></div>` : ''}
+                    ${turn.token_counts?.in ? `<div class="turn-stat">In: <span class="turn-stat-value">${turn.token_counts.in.toLocaleString()}</span></div>` : ''}
+                    ${turn.token_counts?.out ? `<div class="turn-stat">Out: <span class="turn-stat-value">${turn.token_counts.out.toLocaleString()}</span></div>` : ''}
+                  </div>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      </div>
+    `;
+    document.getElementById('detail-view').classList.add('open');
+    document.getElementById('overlay').classList.add('show');
+  }
+
+  function switchTab(tab) {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+    event.target.classList.add('active');
+    document.getElementById('tab-' + tab).classList.add('active');
+  }
+
+  function toggleToolBody(header) {
+    const body = header.nextElementSibling;
+    if (body) body.classList.toggle('show');
+  }
+
+  function closeDetail() {
+    document.getElementById('detail-view').classList.remove('open');
+    document.getElementById('overlay').classList.remove('show');
+    selectedSessionId = null;
+    document.querySelectorAll('.session-card').forEach(c => c.classList.remove('active'));
+  }
+
+  ws.onmessage = (event) => {
+    const data = JSON.parse(event.data);
+    if (data.type === 'ping') return;
+    if (data.type === 'state') {
+      eventsEl.innerHTML = data.events.map((e, i) => formatEvent(e, i)).join('');
+      document.getElementById('current-task').textContent = data.current_task || 'Idle';
+      updateStatus(data.status);
+      updateStats(data.stats);
+      if (data.sessions) renderSessions(data.sessions);
+    } else if (data.type === 'event') {
+      const div = document.createElement('div');
+      div.innerHTML = formatEvent(data.event);
+      eventsEl.appendChild(div.firstChild);
+      while (eventsEl.children.length > maxEvents) {
+        eventsEl.removeChild(eventsEl.firstChild);
+      }
+      document.getElementById('current-task').textContent = data.current_task || 'Idle';
+      updateStatus(data.status);
+      updateStats(data.stats);
+    }
+  };
+
+  ws.onclose = () => {
+    document.getElementById('status-dot').className = 'status-dot error';
+    document.getElementById('status-text').textContent = 'Disconnected';
+  };
+
+  fetch('/api/sessions').then(r => r.json()).then(data => {
+    if (data.sessions) renderSessions(data.sessions);
+  });
+</script>
+</body>
+</html>
